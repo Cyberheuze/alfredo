@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+
+<script>
+    // SICHERHEITS-CHECK (SESSION PRÜFUNG)
+    (function(){
+        const sessionRaw = localStorage.getItem('alfred_session');
+        const loginPage = "index.html";
+
+        if (!sessionRaw) {
+            // Keine Session da -> Rauswurf
+            window.location.href = loginPage;
+        } else {
+            const session = JSON.parse(sessionRaw);
+            const jetzt = new Date().getTime();
+            
+            // Ist die Session abgelaufen (älter als 7 Tage)?
+            if (jetzt > session.expiry) {
+                localStorage.removeItem('alfred_session'); // Löschen
+                window.location.href = loginPage; // Rauswurf
+            }
+        }
+    })();
+</script>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zins-Meister: Das Lernprogramm für Alfred</title>
+    <style>
+        :root {
+            --primary: #0066CC; /* Vorgegebenes Blau */
+            --primary-dark: #004c99;
+            --secondary: #f0f7ff;
+            --text: #333;
+            --success: #28a745;
+            --error: #dc3545;
+            --card-bg: #ffffff;
+            --border-radius: 12px;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #eef2f5;
+            color: var(--text);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        /* Container & Layout */
+        .container {
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 20px;
+            flex: 1;
+        }
+
+        /* Header & Progress */
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        h1 { color: var(--primary); margin-bottom: 10px; }
+        
+        .progress-container {
+            background-color: #ddd;
+            border-radius: 10px;
+            height: 20px;
+            width: 100%;
+            margin-bottom: 20px;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            background-color: var(--primary);
+            height: 100%;
+            width: 0%;
+            transition: width 0.5s ease;
+            text-align: center;
+            color: white;
+            font-size: 12px;
+            line-height: 20px;
+        }
+
+        /* Navigation Steps */
+        .step-nav {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .nav-btn {
+            background: #fff;
+            border: 2px solid #ccc;
+            border-radius: 20px;
+            padding: 8px 15px;
+            cursor: pointer;
+            font-weight: bold;
+            color: #777;
+            flex: 1;
+            text-align: center;
+            transition: all 0.2s;
+        }
+
+        .nav-btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        .nav-btn.locked {
+            opacity: 0.5;
+            cursor: not-allowed;
+            background: #eee;
+        }
+
+        /* Content Cards */
+        .card {
+            background: var(--card-bg);
+            border-radius: var(--border-radius);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            padding: 30px;
+            margin-bottom: 20px;
+            display: none; /* Hidden by default */
+            animation: fadeIn 0.5s;
+        }
+
+        .card.active { display: block; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Interactives */
+        .formula-box {
+            background: var(--secondary);
+            border-left: 5px solid var(--primary);
+            padding: 15px;
+            font-size: 1.2em;
+            margin: 20px 0;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+        }
+
+        .variable { color: var(--primary); font-weight: bold; }
+
+        /* Quiz Styles */
+        .question-box {
+            font-size: 1.1em;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        @media (max-width: 600px) {
+            .options-grid { grid-template-columns: 1fr; }
+        }
+
+        .option-btn {
+            background: #f8f9fa;
+            border: 2px solid #dee2e6;
+            padding: 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: all 0.2s;
+            text-align: left;
+        }
+
+        .option-btn:hover {
+            border-color: var(--primary);
+            background: var(--secondary);
+        }
+
+        .option-btn.correct {
+            background-color: #d4edda;
+            border-color: var(--success);
+            color: var(--success);
+        }
+
+        .option-btn.wrong {
+            background-color: #f8d7da;
+            border-color: var(--error);
+            color: var(--error);
+        }
+
+        .action-btn {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 25px;
+            font-size: 1em;
+            cursor: pointer;
+            display: inline-block;
+            margin-top: 10px;
+        }
+
+        .action-btn:hover { background-color: var(--primary-dark); }
+        .action-btn:disabled { background-color: #ccc; cursor: not-allowed; }
+
+        /* Achievements */
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #333;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .badge-area {
+            display: flex;
+            gap: 5px;
+        }
+
+        .badge {
+            background: #ffd700;
+            color: #333;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: bold;
+            opacity: 0.3;
+            cursor: help;
+        }
+
+        .badge.unlocked { opacity: 1; box-shadow: 0 0 10px #ffd700; }
+
+        /* Feedback Area */
+        #feedback {
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 8px;
+            display: none;
+        }
+        .feedback-correct { background: #d4edda; color: #155724; }
+        .feedback-wrong { background: #f8d7da; color: #721c24; }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>Zins-Meister 🎓</h1>
+        <p>Hallo Alfred! Werde zum Profi für Zinsen und Finanzen.</p>
+    </header>
+
+    <div class="hud">
+        <div id="score-display">Punkte: 0</div>
+        <div class="badge-area">
+            <div class="badge" id="badge1" title="Anfänger: Erste Aufgabe gelöst">1</div>
+            <div class="badge" id="badge2" title="Profi: 5 Aufgaben in Folge richtig">5</div>
+            <div class="badge" id="badge3" title="Meister: Abschluss-Test bestanden">🏆</div>
+        </div>
+    </div>
+
+    <div class="progress-container">
+        <div class="progress-bar" id="progressBar">0%</div>
+    </div>
+
+    <div class="step-nav">
+        <button class="nav-btn active" onclick="goToStep(1)">1. Grundlagen</button>
+        <button class="nav-btn locked" id="nav2" onclick="goToStep(2)">2. Formel</button>
+        <button class="nav-btn locked" id="nav3" onclick="goToStep(3)">3. Übungen</button>
+        <button class="nav-btn locked" id="nav4" onclick="goToStep(4)">4. Zinseszins</button>
+        <button class="nav-btn locked" id="nav5" onclick="goToStep(5)">5. Meister-Test</button>
+    </div>
+
+    <div id="step1" class="card active">
+        <h2>Was sind eigentlich Zinsen?</h2>
+        <p>Stell dir vor, du leihst dir Geld oder verleihst dein Erspartes. Nichts ist umsonst!</p>
+        <ul>
+            <li><strong>Du leihst Geld (Kredit):</strong> Du musst der Bank eine Gebühr zahlen. Das sind die Zinsen.</li>
+            <li><strong>Du sparst Geld (Konto):</strong> Die Bank arbeitet mit deinem Geld und zahlt dir dafür Zinsen.</li>
+        </ul>
+        <hr>
+        <h3>Mini-Quiz zum Starten</h3>
+        <p id="s1-q-text">Wenn du 100 € auf die Bank bringst, und die Bank dir 2% Zinsen gibt, hast du am Ende...</p>
+        <div class="options-grid">
+            <button class="option-btn" onclick="checkIntro(this, false)">Weniger Geld</button>
+            <button class="option-btn" onclick="checkIntro(this, true)">Mehr Geld</button>
+            <button class="option-btn" onclick="checkIntro(this, false)">Genau gleich viel</button>
+            <button class="option-btn" onclick="checkIntro(this, false)">Gar kein Geld mehr</button>
+        </div>
+        <div id="s1-feedback"></div>
+        <button class="action-btn" id="s1-next" style="display:none" onclick="unlockAndGo(2)">Weiter zur Formel</button>
+    </div>
+
+    <div id="step2" class="card">
+        <h2>Die Magische Formel</h2>
+        <p>Um Zinsen zu berechnen, brauchen wir drei Dinge:</p>
+        <ul>
+            <li><span class="variable">K</span> = Kapital (Das Geld, um das es geht)</li>
+            <li><span class="variable">p %</span> = Zinssatz (Der Prozentsatz)</li>
+            <li><span class="variable">t</span> = Zeit (Meistens 1 Jahr)</li>
+        </ul>
+        
+        <div class="formula-box">
+            Zinsen = (Kapital × Zinssatz × Zeit) / 100<br><br>
+            $$ Z = \frac{K \cdot p \cdot t}{100} $$
+        </div>
+
+        <p><em>Beispiel:</em> 200 € Kapital zu 3 % für 1 Jahr.</p>
+        <p>Rechnung: \( \frac{200 \cdot 3 \cdot 1}{100} = 6 \text{ €} \)</p>
+
+        <button class="action-btn" onclick="unlockAndGo(3)">Alles klar! Zu den Übungen</button>
+    </div>
+
+    <div id="step3" class="card">
+        <h2>Trainings-Bereich</h2>
+        <p>Hier trainierst du verschiedene Aufgabentypen. Löse Aufgaben, um Punkte zu sammeln!</p>
+        <div style="text-align: right; margin-bottom:10px;"><small>Aktueller Streak: <span id="streak-display">0</span></small></div>
+        
+        <div class="question-box" id="s3-question">Lade Aufgabe...</div>
+        
+        <div class="options-grid" id="s3-options">
+            </div>
+
+        <div id="s3-feedback"></div>
+
+        <button class="action-btn" id="s3-next" style="display:none" onclick="generateTask('training')">Nächste Aufgabe</button>
+        <br><br>
+        <div style="border-top: 1px solid #eee; padding-top: 10px;">
+            <p><small>Wenn du dich sicher fühlst, gehe weiter zum Zinseszins.</small></p>
+            <button class="action-btn" style="background-color: #6c757d;" onclick="unlockAndGo(4)">Weiter zu Zinseszins >></button>
+        </div>
+    </div>
+
+    <div id="step4" class="card">
+        <h2>Der Zinseszins-Effekt 🚀</h2>
+        <p>Was passiert, wenn du das Geld länger als ein Jahr liegen lässt? Richtig: Du bekommst im nächsten Jahr Zinsen auf deine Zinsen!</p>
+        
+        <div class="formula-box">
+            $$ K_n = K_0 \cdot (1 + \frac{p}{100})^n $$
+        </div>
+        <p>
+            <span class="variable">Kn</span> = Kapital nach n Jahren<br>
+            <span class="variable">K0</span> = Startkapital<br>
+            <span class="variable">n</span> = Anzahl der Jahre
+        </p>
+
+        <h3>Beispielaufgabe:</h3>
+        <p id="s4-q-text">Frage wird generiert...</p>
+        <div class="options-grid" id="s4-options"></div>
+        <div id="s4-feedback"></div>
+        
+        <button class="action-btn" id="s4-next" style="display:none" onclick="unlockAndGo(5)">Ab zum Meister-Test!</button>
+    </div>
+
+    <div id="step5" class="card">
+        <h2>🏆 Das Meister-Training</h2>
+        <p>Dies ist der Abschlusstest. Beweise, dass du alles verstanden hast!</p>
+        
+        <div id="test-container">
+            <div class="question-box" id="s5-question">Bereit?</div>
+            <div class="options-grid" id="s5-options"></div>
+            <div id="s5-feedback"></div>
+            <button class="action-btn" id="s5-next" onclick="generateTask('master')">Test starten</button>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    /* --- STATE MANAGEMENT --- */
+    let score = 0;
+    let streak = 0;
+    let currentStep = 1;
+    let unlockedSteps = 1;
+    let currentCorrectIndex = -1; // Index 0-3
+    let interactionLocked = false;
+
+    // Hilfsfunktion: Deutsche Währung formatieren
+    const formatEUR = (num) => {
+        return num.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+    };
+
+    const formatNum = (num) => {
+        return num.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+    }
+
+    /* --- NAVIGATION --- */
+    function goToStep(step) {
+        if(step > unlockedSteps) return;
+        
+        // Hide all cards
+        document.querySelectorAll('.card').forEach(el => el.classList.remove('active'));
+        // Show target
+        document.getElementById('step' + step).classList.add('active');
+        
+        // Update nav buttons
+        document.querySelectorAll('.nav-btn').forEach((el, index) => {
+            el.classList.remove('active');
+            if(index + 1 === step) el.classList.add('active');
+        });
+
+        currentStep = step;
+        updateProgress();
+
+        // Initial tasks for steps
+        if(step === 3) generateTask('training');
+        if(step === 4) generateCompoundIntro();
+    }
+
+    function unlockAndGo(step) {
+        if(step > unlockedSteps) {
+            unlockedSteps = step;
+            document.getElementById('nav' + step).classList.remove('locked');
+        }
+        goToStep(step);
+    }
+
+    function updateProgress() {
+        let pct = (currentStep - 1) * 25;
+        if(currentStep === 5) pct = 100;
+        document.getElementById('progressBar').style.width = pct + "%";
+        document.getElementById('progressBar').innerText = pct + "%";
+    }
+
+    function addScore(points) {
+        score += points;
+        document.getElementById('score-display').innerText = "Punkte: " + score;
+        checkAchievements();
+    }
+
+    function checkAchievements() {
+        if(score > 0) document.getElementById('badge1').classList.add('unlocked');
+        if(streak >= 5) document.getElementById('badge2').classList.add('unlocked');
+    }
+
+    /* --- AUFGABEN GENERATOR --- */
+    
+    // Generiert zufällige Zahl zwischen min und max
+    function rand(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    // Erstellt 4 Antwortmöglichkeiten, eine davon korrekt
+    function createOptions(correctValue, type = 'money') {
+        let options = [correctValue];
+        
+        // Generiere 3 falsche Antworten, die realistisch aussehen
+        while(options.length < 4) {
+            let offset = rand(-20, 20); // +/- Variation
+            if (offset === 0) offset = 5;
+            
+            let val = correctValue + (correctValue * (offset/100));
+            
+            // Manchmal einfache Rechenfehler simulieren (z.B. Faktor 10 falsch)
+            if(Math.random() > 0.8) val = correctValue * 10;
+            if(Math.random() > 0.8) val = correctValue / 10;
+            
+            // Runden für schöne Zahlen
+            if(Math.abs(val) > 10) val = Math.round(val);
+            else val = parseFloat(val.toFixed(2));
+
+            if(val < 0) val = Math.abs(val); // Keine negativen Ergebnisse
+            if(!options.includes(val)) options.push(val);
+        }
+
+        // Mischen
+        options = options.sort(() => Math.random() - 0.5);
+        
+        // Index der richtigen Antwort finden
+        currentCorrectIndex = options.indexOf(correctValue);
+
+        return options.map(val => {
+            if(type === 'money') return formatEUR(val);
+            if(type === 'percent') return formatNum(val) + " %";
+            if(type === 'years') return val + " Jahre";
+            if(type === 'text') return val; // Für Text-Optionen
+            return val;
+        });
+    }
+
+    function generateTask(mode) {
+        // Mode: 'training' (Step 3), 'compound' (Step 4), 'master' (Step 5)
+        
+        let containerId = (mode === 'master') ? 's5' : (mode === 'compound' ? 's4' : 's3');
+        let qBox = document.getElementById(containerId + '-question');
+        let oBox = document.getElementById(containerId + '-options');
+        let fBox = document.getElementById(containerId + '-feedback');
+        let nBtn = document.getElementById(containerId + '-next');
+
+        // Reset UI
+        oBox.innerHTML = '';
+        fBox.style.display = 'none';
+        fBox.className = '';
+        nBtn.style.display = 'none';
+        interactionLocked = false;
+        if(mode === 'master') nBtn.innerText = "Nächste Frage";
+
+        // Zufälligen Aufgabentyp auswählen (1-9)
+        // Im Trainingsmodus Typ 1-8, im Master Typ 1-9
+        let typeMax = (mode === 'compound') ? 9 : (mode === 'master' ? 9 : 8);
+        let typeMin = (mode === 'compound') ? 9 : 1;
+        let type = rand(typeMin, typeMax);
+
+        // Datencontainer
+        let K = Math.round(rand(50, 500) * 10); // 500 bis 5000 in 10er Schritten
+        let p = rand(1, 10) + (Math.random() > 0.5 ? 0.5 : 0); // 1.5% bis 10.5%
+        let t = rand(1, 11); // Monate
+        let questionText = "";
+        let correctVal = 0;
+        let formatType = 'money';
+
+        // LOGIK SWITCH
+        switch(type) {
+            case 1: // Einfache Jahreszinsen (Z = K * p / 100)
+                p = Math.floor(p); // Ganze Zahlen für den Anfang
+                correctVal = K * p / 100;
+                questionText = `Berechne die Jahreszinsen für ein Kapital von ${formatEUR(K)} bei einem Zinssatz von ${formatNum(p)} %.`;
+                break;
+
+            case 2: // Monatszinsen
+                correctVal = (K * p * t) / (100 * 12);
+                questionText = `Wie hoch sind die Zinsen nach ${t} Monaten? <br>Kapital: ${formatEUR(K)}, Zinssatz: ${formatNum(p)} %.`;
+                break;
+
+            case 3: // Endkapital (K + Z)
+                let Z = K * p / 100;
+                correctVal = K + Z;
+                questionText = `Du legst ${formatEUR(K)} für ein Jahr zu ${formatNum(p)} % an. Wie hoch ist dein <b>gesamtes Guthaben</b> am Jahresende?`;
+                break;
+
+            case 4: // Vergleich (A vs B) - Text Optionen
+                formatType = 'text';
+                let KA = 1000; let pA = 3; let ZA = KA*pA/100;
+                let KB = 500; let pB = 5; let ZB = KB*pB/100;
+                // Randomisiere wer besser ist
+                if(Math.random() > 0.5) { KB = 2000; } // B wird besser
+                ZB = KB*pB/100;
+                
+                correctVal = (ZA > ZB) ? "Angebot A" : "Angebot B";
+                questionText = `Vergleich: <br><b>Angebot A:</b> ${formatEUR(KA)} zu ${pA}% <br><b>Angebot B:</b> ${formatEUR(KB)} zu ${pB}% <br>Wo gibt es mehr Zinsen (Betrag)?`;
+                
+                // Manuelles Setzen der Optionen für diesen Spezialfall
+                let opts = ["Angebot A", "Angebot B", "Beide gleich", "Keines von beiden"];
+                currentCorrectIndex = (ZA > ZB) ? 0 : 1;
+                renderOptions(opts, containerId);
+                return; // Abbruch der Standard-Render-Funktion
+
+            case 5: // Rückwärts: Kapital gesucht (K = Z * 100 / p)
+                // Wir erzeugen erst ein sauberes K, berechnen Z, und fragen dann nach K
+                K = rand(10, 100) * 100; 
+                p = rand(2, 5);
+                let zRes = K * p / 100;
+                correctVal = K;
+                questionText = `Alfred bekommt ${formatEUR(zRes)} Zinsen bei einem Zinssatz von ${formatNum(p)} %. Wie viel Geld hatte er angelegt?`;
+                break;
+
+            case 6: // Prozentsatz finden (p = Z * 100 / K)
+                K = rand(10, 50) * 100;
+                p = rand(1, 10);
+                let zVal = K * p / 100;
+                correctVal = p;
+                formatType = 'percent';
+                questionText = `Für ${formatEUR(K)} gibt es ${formatEUR(zVal)} Zinsen. Wie hoch ist der Zinssatz?`;
+                break;
+
+            case 7: // Real World Szenario
+                let bikeCost = rand(2000, 3000);
+                let bikeP = 10; // Ratenzuschlag
+                let surcharge = bikeCost * bikeP / 100;
+                correctVal = bikeCost + surcharge;
+                questionText = `Ein E-Bike kostet ${formatEUR(bikeCost)}. Bei Ratenzahlung verlangt der Händler ${bikeP}% Aufschlag. Was kostet das Rad insgesamt?`;
+                break;
+
+            case 8: // Schätzaufgabe (Große Beträge)
+                K = 1000000;
+                p = 1;
+                correctVal = 10000;
+                questionText = `Schätze: Ein Millionär legt 1.000.000 € zu mickrigen 1% an. Wie viel Zinsen sind das im Jahr?`;
+                break;
+
+            case 9: // Zinseszins (Mehrjährige)
+                let years = rand(2, 3); // Nur 2 oder 3 Jahre damit es nicht explodiert
+                p = rand(2, 10); // Ganze Zahl
+                K = rand(10, 50) * 100;
+                // Kn = K * (1 + p/100)^n
+                correctVal = K * Math.pow((1 + p/100), years);
+                questionText = `<b>Zinseszins:</b> Du legst ${formatEUR(K)} für ${years} Jahre zu ${p}% an (Zinsen werden wieder angelegt). Wie hoch ist das Endkapital?`;
+                break;
+        }
+
+        let optionsStr = createOptions(correctVal, formatType);
+        renderOptions(optionsStr, containerId);
+        
+        qBox.innerHTML = questionText;
+    }
+
+    function renderOptions(optionsArr, containerId) {
+        let html = '';
+        optionsArr.forEach((opt, idx) => {
+            html += `<button class="option-btn" onclick="checkAnswer(${idx}, '${containerId}')">${opt}</button>`;
+        });
+        document.getElementById(containerId + '-options').innerHTML = html;
+    }
+
+    /* --- PRÜF-LOGIK --- */
+
+    function checkAnswer(selectedIndex, containerId) {
+        if(interactionLocked) return;
+        interactionLocked = true;
+
+        let btns = document.querySelectorAll(`#${containerId}-options .option-btn`);
+        let fBox = document.getElementById(containerId + '-feedback');
+        let nBtn = document.getElementById(containerId + '-next');
+
+        // Visualisierung
+        if(selectedIndex === currentCorrectIndex) {
+            btns[selectedIndex].classList.add('correct');
+            fBox.innerHTML = "<strong>Richtig!</strong> Super gemacht.";
+            fBox.className = 'feedback-correct';
+            addScore(10);
+            streak++;
+            document.getElementById('streak-display').innerText = streak;
+        } else {
+            btns[selectedIndex].classList.add('wrong');
+            btns[currentCorrectIndex].classList.add('correct'); // Zeige richtige Lösung
+            fBox.innerHTML = "<strong>Leider falsch.</strong> Die grün markierte Antwort stimmt.";
+            fBox.className = 'feedback-wrong';
+            streak = 0;
+            document.getElementById('streak-display').innerText = streak;
+        }
+
+        fBox.style.display = 'block';
+        nBtn.style.display = 'inline-block';
+        
+        // Speziallogik für Master-Test Ende
+        if(containerId === 's5' && score >= 200) { // Beispiel-Schwelle
+             document.getElementById('badge3').classList.add('unlocked');
+             fBox.innerHTML += "<br><strong>MEISTER-TITEL FREIGESCHALTET! 🏆</strong>";
+        }
+    }
+
+    /* --- SPEZIAL-FUNKTIONEN FÜR STEP 1 & 4 Intro --- */
+    
+    function checkIntro(btn, isCorrect) {
+        let parent = btn.parentElement;
+        let children = parent.children;
+        for(let c of children) c.disabled = true;
+
+        let fb = document.getElementById('s1-feedback');
+        if(isCorrect) {
+            btn.style.background = "#d4edda";
+            fb.innerHTML = "<div class='feedback-correct'>Genau! Du bekommst Geld dafür, dass die Bank mit deinem Geld arbeiten darf.</div>";
+            document.getElementById('s1-next').style.display = 'inline-block';
+            addScore(5);
+        } else {
+            btn.style.background = "#f8d7da";
+            fb.innerHTML = "<div class='feedback-wrong'>Nicht ganz. Wenn du sparst, wirst du belohnt. Versuch es gleich nochmal (Reload) oder geh weiter.</div>";
+            // Erlaube trotzdem weitergehen beim Intro
+            document.getElementById('s1-next').style.display = 'inline-block';
+        }
+    }
+
+    function generateCompoundIntro() {
+        // Generiert eine einmalige Zinseszinsaufgabe für die Erklärung
+        generateTask('compound');
+    }
+
+</script>
+
+<script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+<script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+</body>
+</html>
